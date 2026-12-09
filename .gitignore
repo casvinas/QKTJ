@@ -2,9 +2,11 @@
 .workbuddy/
 
 # 中间数据（可由脚本重新拉取，不入库）
+data/raw/
 data/raw2/
 data/*.ndjson
 data/*.json
+data/tok.txt
 *.tmp
 
 # 一次性探测文件
