@@ -1,0 +1,16 @@
+# WorkBuddy 内部数据与记忆
+.workbuddy/
+
+# 中间数据（可由脚本重新拉取，不入库）
+data/raw2/
+data/*.ndjson
+data/*.json
+*.tmp
+
+# 一次性探测文件
+probe*
+approval_qr.png
+
+# 本地预览文件（仓库内用 index.html，内容相同）
+供应商欠款统计.html
+欠款统计-设计样式稿.html

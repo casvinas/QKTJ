@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>供应商欠款统计</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --card:#ffffff; --ink:#1d1d1f; --ink-2:#6e6e73; --ink-3:#aeaeb2;
+    --line:#e5e5ea; --blue:#0071e3; --red:#ff3b30; --orange:#ff9f0a; --green:#34c759;
+    --radius:16px; --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5;padding-bottom:80px}
+  header{position:sticky;top:0;z-index:50;background:rgba(245,245,247,.82);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+  .bar{max-width:1180px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:16px}
+  .bar h1{font-size:17px;font-weight:600;letter-spacing:-.2px}
+  .bar .sub{font-size:12px;color:var(--ink-3);font-weight:400}
+  .spacer{flex:1}
+  .search{display:flex;align-items:center;gap:6px;background:#e8e8ed;border-radius:10px;padding:7px 12px;width:250px;transition:.2s}
+  .search:focus-within{background:#fff;box-shadow:0 0 0 3px rgba(0,113,227,.25)}
+  .search input{border:0;background:transparent;outline:0;font-size:13px;width:100%;color:var(--ink)}
+  .search svg{flex:none;opacity:.45}
+  .updated{font-size:12px;color:var(--ink-3);white-space:nowrap}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
+  .kpi{background:var(--card);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+  .kpi .label{font-size:12px;color:var(--ink-2);font-weight:500}
+  .kpi .value{font-size:24px;font-weight:700;letter-spacing:-.5px;margin-top:6px;font-variant-numeric:tabular-nums}
+  .kpi .value small{font-size:14px;font-weight:600;color:var(--ink-2)}
+  .kpi .foot{font-size:11.5px;color:var(--ink-3);margin-top:4px}
+  .kpi.accent-red .value{color:var(--red)} .kpi.accent-orange .value{color:var(--orange)} .kpi.accent-green .value{color:var(--green)}
+  .seg{display:inline-flex;background:#e8e8ed;border-radius:9px;padding:2px;margin-bottom:16px}
+  .seg button{border:0;background:transparent;font-size:13px;font-weight:500;color:var(--ink-2);padding:7px 18px;border-radius:7px;cursor:pointer;transition:.2s;font-family:inherit}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+  .chip{font-size:12px;padding:5px 12px;border-radius:100px;background:#fff;border:1px solid var(--line);color:var(--ink-2);cursor:pointer;transition:.15s;user-select:none}
+  .chip:hover{border-color:var(--ink-3)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .group{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden}
+  .group-head{display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;user-select:none}
+  .group-head:hover{background:#fafafa}
+  .proj-badge{width:38px;height:38px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;letter-spacing:-.3px}
+  .group-title{flex:1;min-width:0}
+  .group-title .name{font-size:15px;font-weight:600;letter-spacing:-.2px}
+  .group-title .meta{font-size:12px;color:var(--ink-3);margin-top:2px}
+  .group-nums{display:flex;gap:26px;text-align:right}
+  .gn .n-label{font-size:11px;color:var(--ink-3)}
+  .gn .n-val{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.3px;margin-top:1px}
+  .gn .n-val.red{color:var(--red)}
+  .chev{color:var(--ink-3);transition:transform .25s;flex:none}
+  .group.open .chev{transform:rotate(90deg)}
+  .group-body{display:none;border-top:.5px solid var(--line)}
+  .group.open .group-body{display:block}
+  .sup-row{border-bottom:.5px solid var(--line)}
+  .sup-row:last-child{border-bottom:0}
+  .sup-head{display:flex;align-items:center;gap:12px;padding:13px 20px 13px 52px;cursor:pointer}
+  .sup-head:hover{background:#fafafa}
+  .sup-name{font-size:14px;font-weight:600;flex:1;min-width:0}
+  .sup-name .tag{font-size:11px;font-weight:500;color:var(--ink-3);margin-left:8px}
+  .sup-stat{display:flex;gap:20px;align-items:center}
+  .sup-stat .s{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sup-stat .s b{font-size:14px;font-weight:650;color:var(--ink);margin-left:4px}
+  .sup-stat .s.owe b{color:var(--red)}
+  .badge{font-size:11px;font-weight:600;padding:3px 9px;border-radius:100px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .badge::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+  .b-wait{background:#fff3e0;color:#c77700}
+  .b-due{background:#ffe9e8;color:#d70015}
+  .b-over{background:#d70015;color:#fff} .b-over::before{background:#fff}
+  .b-ship{background:#eef6ff;color:#0071e3}
+  .b-paid{background:#e9f9ed;color:#1e8e3e}
+  .detail{display:none;padding:0 20px 16px 52px;background:#fcfcfd}
+  .sup-row.open .detail{display:block}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:960px}
+  thead th{font-size:11px;font-weight:600;color:var(--ink-3);text-align:left;padding:10px 9px;border-bottom:.5px solid var(--line);letter-spacing:.3px;text-transform:uppercase;position:sticky;top:0;background:#fcfcfd}
+  tbody td{padding:10px 9px;border-bottom:.5px solid #f0f0f2;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#f7f7f9}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+  th.num{text-align:right}
+  .sku{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--ink-2)}
+  .pname{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .date{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .date.none{color:var(--ink-3);font-style:italic}
+  .pdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+  tr.paid td{background:#f4fbf6}
+  tr.paid td.num{color:var(--ink-3);text-decoration:line-through;text-decoration-color:#b7dcc2}
+  tr.paid:hover td{background:#eef8f1}
+  .settle-cell{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .att{width:34px;height:34px;border-radius:7px;object-fit:cover;cursor:pointer;border:1px solid var(--line);background:#fff;display:inline-block;vertical-align:middle;transition:.15s}
+  .att:hover{transform:scale(1.12);box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  .att-none{font-size:11px;color:var(--green);font-weight:600}
+  .appr-link{font-size:11.5px;color:var(--blue);cursor:pointer;text-decoration:none;font-weight:500;white-space:nowrap}
+  .appr-link:hover{text-decoration:underline}
+  .sup-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .sup-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+  .sup-card .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .avatar{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff}
+  .sup-card .who .n{font-size:15px;font-weight:650;letter-spacing:-.2px}
+  .sup-card .who .p{font-size:12px;color:var(--ink-3);margin-top:1px}
+  .sup-card .total{margin-left:auto;text-align:right}
+  .sup-card .total .l{font-size:11px;color:var(--ink-3)}
+  .sup-card .total .v{font-size:19px;font-weight:700;color:var(--red);letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .bar-row{display:flex;align-items:center;gap:10px;font-size:12px}
+  .bar-row .bn{width:96px;flex:none;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-track{flex:1;height:8px;background:#f0f0f2;border-radius:100px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:100px;background:linear-gradient(90deg,#0071e3,#5ac8fa);min-width:2px}
+  .bar-row .bv{width:82px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;flex:none}
+  /* 供应商组：子供应商汇总 + 明细小计行 */
+  .subsum{margin:14px 0 12px;border:.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .subsum table{min-width:0}
+  .subsum thead th{background:#fafafa;position:static;padding:8px 12px}
+  .subsum tbody td{padding:8px 12px;font-size:12.5px}
+  .subsum tbody tr:hover{background:#f7f7f9}
+  .subsum .s-name{font-weight:600}
+  .subsum .s-name .sub{font-weight:400;color:var(--ink-3);font-size:11px;margin-left:6px}
+  tr.subtot td{background:#f2f2f7;font-size:12.5px;font-weight:600;letter-spacing:-.1px}
+  tr.subtot td .red{color:var(--red);font-variant-numeric:tabular-nums}
+  tr.subtot td .mut{color:var(--ink-3);font-weight:500}
+  tr.subtot:hover td{background:#eeeef3}
+  /* 按供应商视图：子供应商标签 + 展开明细 */
+  .sub-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}
+  .sub-chip{font-size:11.5px;background:#f2f2f7;border-radius:8px;padding:4px 9px;color:var(--ink-2);white-space:nowrap}
+  .sub-chip b{color:var(--ink);font-weight:650;font-variant-numeric:tabular-nums;margin-left:3px}
+  .sub-chip.owe b{color:var(--red)}
+  .card-foot{margin-top:14px;padding-top:12px;border-top:.5px solid var(--line);font-size:12px;color:var(--blue);font-weight:600;cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px}
+  .card-foot:hover{text-decoration:underline}
+  .card-foot .chev{transition:transform .25s;color:var(--blue)}
+  .sup-card.open .card-foot .chev{transform:rotate(90deg)}
+  .card-detail{display:none;margin-top:12px}
+  .sup-card.open .card-detail{display:block}
+  .card-detail .tablewrap{max-height:420px;overflow:auto}
+  .card-detail thead th{background:#fff}
+  .modal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);padding:36px}
+  .modal.show{display:flex}
+  .modal .panel{background:#fff;border-radius:18px;max-width:640px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:pop .25s cubic-bezier(.2,.9,.3,1.2)}
+  @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+  .modal .ph{padding:14px 20px;border-bottom:.5px solid var(--line);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:#fff}
+  .modal .ph .t{font-size:14px;font-weight:600}
+  .modal .ph button{border:0;background:#e8e8ed;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:15px;color:var(--ink-2)}
+  .modal .pb{padding:20px}
+  .modal .pb img{max-width:100%;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto}
+  .appr-info dl{display:grid;grid-template-columns:76px 1fr;gap:8px 12px;font-size:13px}
+  .appr-info dt{color:var(--ink-3)} .appr-info dd{color:var(--ink);word-break:break-all}
+  .appr-info .reason{background:#f7f7f9;border-radius:10px;padding:12px 14px;font-size:12.5px;color:var(--ink-2);line-height:1.7;white-space:pre-wrap;margin-top:4px}
+  footer{max-width:1180px;margin:30px auto 0;padding:0 24px;font-size:12px;color:var(--ink-3);text-align:center}
+  .empty{padding:34px;text-align:center;color:var(--ink-3);font-size:13px}
+  @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.sup-grid{grid-template-columns:1fr}.group-nums{gap:16px}.search{width:150px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div>
+      <h1>供应商欠款统计</h1>
+      <div class="sub">13 个项目下单表 · 仅统计「应付」表格 · 关联飞书结款审批</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M11.7 10.3a6 6 0 1 0-1.4 1.4l3.5 3.5a1 1 0 0 0 1.4-1.4l-3.5-3.5zM3 6.5a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/></svg>
+      <input id="q" placeholder="搜索供应商 / 项目 / SKU / 批次">
+    </div>
+    <div class="updated" id="updated"></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="seg">
+    <button class="on" data-v="v1">按项目统计</button>
+    <button data-v="v2">按供应商统计</button>
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div id="v1"></div>
+  <div id="v2" style="display:none"></div>
+</div>
+
+<div class="modal" id="modal" onclick="if(event.target===this)hideModal()">
+  <div class="panel">
+    <div class="ph"><span class="t" id="m-title">结款凭证</span><button onclick="hideModal()">✕</button></div>
+    <div class="pb" id="m-body"></div>
+  </div>
+</div>
+
+<footer id="foot"></footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+const {cur, kpi, apprs, records, proj_order} = DATA;
+const MONTH_CUR = cur[0]*12+cur[1];
+const fmt = n => '¥ ' + Math.round(n).toLocaleString('zh-CN');
+const fmt2 = n => '¥ ' + n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COLORS = ['#0071e3','#ff9f0a','#af52de','#34c759','#64d2ff','#ff375f','#5e5ce6','#ff6b00','#30d158','#bf5af2','#0a84ff','#ac8e68'];
+const PROJ_SHORT = {'马来自营':'马自','马来俏贝丽':'马来','泰国俏贝丽':'泰国','越南俏贝丽':'越南','菲律宾俏贝丽':'菲岛','菲律宾尔木萄':'尔木萄','哈萨克':'哈萨','俄罗斯':'俄','墨西哥':'墨','智利':'智利','哥伦比亚':'哥','巴西':'巴西','新顺顺':'新顺'};
+const projColor = p => COLORS[proj_order.indexOf(p) % COLORS.length];
+
+let filterProj = 'ALL', query = '';
+
+// ---------- KPI ----------
+document.getElementById('kpis').innerHTML = `
+  <div class="kpi accent-red"><div class="label">欠款总额（未结）</div><div class="value">${fmt(kpi.owe)}</div><div class="foot">已扣除已结款 ${fmt(kpi.sett)}</div></div>
+  <div class="kpi"><div class="label">欠款笔数 / 供应商</div><div class="value">${kpi.n} <small>笔</small></div><div class="foot">${kpi.supg} 个供应商组 · ${kpi.sup} 家 · 13 个项目</div></div>
+  <div class="kpi accent-orange"><div class="label">本月应付（${cur[0]}年${cur[1]}月）</div><div class="value">${fmt(kpi.due)}</div><div class="foot">按应付日期所在月份结款</div></div>
+  <div class="kpi accent-green"><div class="label">待发货（无应付日期）</div><div class="value">${kpi.pend} <small>笔</small></div><div class="foot">发货后结款</div></div>
+  <div class="kpi"><div class="label">已结款（审批标注）</div><div class="value" style="color:var(--green)">${fmt(kpi.sett)}</div><div class="foot">保留在明细中 · 总额已扣除</div></div>`;
+document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(/\//g,'-');
+document.getElementById('foot').textContent = `数据来源：飞书 Base【各项目下单表】的「应付」表格（${cur[0]}-${String(cur[1]).padStart(2,'0')} 拉取 · 仅应付视图，不含其它分表）· 已结款标注来自飞书结款审批（柏灵/俏贝丽项目付款申请·货物采购付款·已通过，按「结款-供应商 + 批次号 + 品类」匹配）· 供应商按组归并统计（嘉影-内裤 / 嘉影-T恤 等计入嘉影组，组内子供应商分开列示）`;
+
+// ---------- chips ----------
+const chipBox = document.getElementById('chips');
+const hasOwe = list => sumOwe(list) > 0 || list.some(r=>r.st==='settled'); // 净额>0 或含已结款才进汇总
+function renderChips(){
+  const present = new Set(records.map(r=>r.proj));
+  const projs = proj_order.filter(p=>present.has(p));
+  chipBox.innerHTML = `<span class="chip ${filterProj==='ALL'?'on':''}" data-p="ALL">全部项目</span>` +
+    projs.map(p=>`<span class="chip ${filterProj===p?'on':''}" data-p="${esc(p)}">${esc(p)}</span>`).join('');
+  chipBox.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{filterProj=c.dataset.p;renderChips();renderV1();renderV2();});
+}
+renderChips();
+
+// ---------- 过滤 ----------
+function match(r){
+  if(filterProj!=='ALL' && r.proj!==filterProj) return false;
+  if(query){
+    const hay = (r.sup+' '+(r.grp||'')+' '+r.proj+' '+r.sku+' '+r.name+' '+r.batch+' '+r.odate).toLowerCase();
+    if(!hay.includes(query)) return false;
+  }
+  return true;
+}
+const rows = () => records.filter(match);
+
+// ---------- 状态徽章 ----------
+function badge(r){
+  if(r.st==='settled') return `<span class="badge b-paid">已结款 ✓</span>`;
+  if(r.st==='pending_ship') return `<span class="badge b-ship">待发货 · 发货后结款</span>`;
+  if(r.st==='overdue') return `<span class="badge b-over">已逾期 ${r.od} 个月</span>`;
+  if(r.st==='due_now') return `<span class="badge b-due">本月应付</span>`;
+  return `<span class="badge b-wait">${r.date.slice(0,7).replace('-','年')}月应付</span>`;
+}
+
+// ---------- 明细表（按供应商分组 + 组内小计） ----------
+function detailHTML(list, showProj){
+  const sorted = list.slice().sort((a,b)=>{
+    if(a.st!==b.st){const o={overdue:0,due_now:1,pending_ship:2,future:3,settled:4};return o[a.st]-o[b.st];}
+    return (a.date||'9999').localeCompare(b.date||'9999');
+  });
+  const LIMIT = 300;
+  const shown = sorted.slice(0,LIMIT);
+  const shownSet = new Set(shown);
+  // 按子供应商分组，组头带小计（项目/采购时间/数量/总价/采购批次/应付日期 见各行）
+  const byS = {};
+  for(const r of sorted)(byS[r.sup||''] = byS[r.sup||'']||[]).push(r);
+  const sups = Object.keys(byS).filter(s=>hasOwe(byS[s])).sort((a,b)=>sumOwe(byS[b])-sumOwe(byS[a]));
+  const NCOL = (showProj?1:0) + 8;
+  let h = `<div class="tablewrap"><table><thead><tr>
+    ${showProj?'<th>项目</th>':''}<th>SKU</th><th>产品名称</th><th>采购时间</th><th>采购批次</th><th class="num">数量</th><th class="num">总价</th>
+    <th>应付日期</th><th>状态</th><th>结款凭证</th></tr></thead><tbody>`;
+  for(const s of sups){
+    const full = byS[s];
+    // 小计按完整列表统计（不因显示条数截断而失真）
+    const n = full.filter(r=>r.st!=='settled').length;
+    const qty = full.filter(r=>r.st!=='settled').reduce((a,r)=>a+r.qty,0);
+    const owe = sumOwe(full);
+    const sett = full.filter(r=>r.st==='settled').reduce((a,r)=>a+r.amt,0);
+    const nShown = full.filter(r=>shownSet.has(r)).length;
+    if(sups.length>1){
+      h += `<tr class="subtot"><td colspan="${NCOL}">
+        <b>${esc(s||'（未填供应商）')}</b> · ${n} 笔未结 · 数量 ${qty.toLocaleString()} · 欠款 <span class="red">${fmt(owe)}</span>${sett?` · <span class="mut">已结款 ${fmt(sett)}</span>`:''}${nShown<full.length?` · <span class="mut">显示 ${nShown}/${full.length} 条</span>`:''}
+      </td></tr>`;
+    }
+    for(const r of full){
+      if(!shownSet.has(r)) continue;
+      const paid = r.st==='settled';
+      let cell = '—';
+      if(paid){
+        const links = r.settle.map(code=>{
+          const a = apprs[code];
+          return `<a class="appr-link" onclick="showAppr('${code}')">✓ ${esc(a.payee)} · ${esc(a.amount)}</a>`;
+        }).join('<br>');
+        const hasImg = r.settle.some(c=>apprs[c].has_att);
+        cell = `<div class="settle-cell">${hasImg?`<span class="att-none">📎有截图</span>`:''}${links}</div>`;
+      }
+      h += `<tr class="${paid?'paid':''}">
+        ${showProj?`<td class="date"><span class="pdot" style="background:${projColor(r.proj)}"></span>${esc(r.proj)}</td>`:''}
+        <td class="sku">${esc(r.sku)}</td>
+        <td><span class="pname" title="${esc(r.name)}">${esc(r.name)}</span></td>
+        <td class="date">${r.odate?r.odate.replace(/-/g,'/'):'—'}</td>
+        <td class="sku">${esc(r.batch)}</td>
+        <td class="num">${r.qty.toLocaleString()}</td>
+        <td class="num">${fmt2(r.amt)}</td>
+        <td class="date ${r.date?'':'none'}">${r.date?r.date.replace(/-/g,'/'):'未发货'}</td>
+        <td>${badge(r)}</td>
+        <td>${cell}</td></tr>`;
+    }
+  }
+  h += '</tbody></table></div>';
+  if(sorted.length>LIMIT) h += `<div class="empty">仅显示前 ${LIMIT} 条，共 ${sorted.length} 条（可搜索缩小范围）</div>`;
+  return h;
+}
+
+// ---------- 按供应商视图：采购批次汇总明细 ----------
+const batchLabel = r => (r.batch||'').trim() || r.odate || '未标注';
+function batchDetailHTML(list){
+  const byB = {};
+  for(const r of list){
+    const k = r.proj + '\u0001' + batchLabel(r);
+    (byB[k] = byB[k]||[]).push(r);
+  }
+  let items = Object.keys(byB).map(k=>{
+    const i = k.indexOf('\u0001');
+    const proj = k.slice(0, i), label = k.slice(i+1);
+    const rs = byB[k];
+    const n = rs.filter(r=>r.st!=='settled').length;
+    const qty = rs.filter(r=>r.st!=='settled').reduce((a,r)=>a+r.qty,0);
+    const owe = sumOwe(rs);
+    const sett = rs.filter(r=>r.st==='settled').reduce((a,r)=>a+r.amt,0);
+    const ds = rs.map(r=>r.date).filter(Boolean).sort();
+    return {proj, label, n, qty, owe, sett, date: ds[0]||'', rs, skus: rs.length};
+  }).filter(it=>it.owe>0 || it.sett>0);   // 净额为 0 的批次不进汇总
+  items.sort((a,b)=>{
+    const pa = proj_order.indexOf(a.proj), pb = proj_order.indexOf(b.proj);
+    if(pa!==pb) return pa-pb;
+    return a.label.localeCompare(b.label);
+  });
+  const LIMIT = 500;
+  const shown = items.slice(0, LIMIT);
+  let h = `<div class="tablewrap"><table><thead><tr>
+    <th>项目</th><th>采购批次</th><th class="num">数量</th><th class="num">总价</th>
+    <th>应付日期</th><th>状态</th><th>结款凭证</th></tr></thead><tbody>`;
+  for(const it of shown){
+    const fully = it.owe===0 && it.sett>0;
+    let cell = '—';
+    if(it.sett>0){
+      const codes = [...new Set(it.rs.filter(r=>r.st==='settled').flatMap(r=>r.settle))];
+      cell = codes.map(code=>{
+        const a = apprs[code];
+        return `<a class="appr-link" onclick="showAppr('${code}')">✓ ${esc(a.payee)} · ${esc(a.amount)}</a>`;
+      }).join('<br>');
+    }
+    h += `<tr class="${fully?'paid':''}">
+      <td class="date"><span class="pdot" style="background:${projColor(it.proj)}"></span>${esc(it.proj)}</td>
+      <td class="sku">${esc(it.label)}<span style="color:var(--ink-3);margin-left:6px">${it.skus} 个SKU</span></td>
+      <td class="num">${it.n>0?it.qty.toLocaleString():'—'}</td>
+      <td class="num" style="${it.owe>0?'color:var(--red);font-weight:650':''}">${fmt2(it.owe)}${it.sett>0?`<br><span style="color:var(--ink-3);font-weight:400;font-size:11px">已结 ${fmt2(it.sett)}</span>`:''}</td>
+      <td class="date ${it.date?'':'none'}">${it.date?it.date.replace(/-/g,'/'):'未发货'}</td>
+      <td>${worstStatus(it.rs)}</td>
+      <td>${cell}</td></tr>`;
+  }
+  h += '</tbody></table></div>';
+  if(items.length>LIMIT) h += `<div class="empty">仅显示前 ${LIMIT} 个批次，共 ${items.length} 个（可搜索缩小范围）</div>`;
+  return h;
+}
+
+// ---------- 视图1：按项目 ----------
+function renderV1(){
+  const box = document.getElementById('v1');
+  const list = rows();
+  const byProj = {};
+  for(const r of list)(byProj[r.proj] = byProj[r.proj]||[]).push(r);
+  const projs = proj_order.filter(p=>byProj[p] && hasOwe(byProj[p]));
+  if(!projs.length){box.innerHTML = `<div class="group"><div class="empty">无匹配记录</div></div>`;return;}
+  let h = '';
+  for(const p of projs){
+    const prs = byProj[p];
+    // 按供应商组统计（嘉影-内裤/嘉影-T恤 等归入嘉影组，组内再分开）
+    const byGrp = {};
+    for(const r of prs)(byGrp[r.grp||r.sup] = byGrp[r.grp||r.sup]||[]).push(r);
+    const grps = Object.keys(byGrp).filter(g=>hasOwe(byGrp[g])).sort((a,b)=>
+      sumOwe(byGrp[b])-sumOwe(byGrp[a]));
+    const subN = new Set(prs.map(r=>r.sup)).size;
+    const owe = sumOwe(prs), n = prs.filter(r=>r.st!=='settled').length;
+    const due = prs.filter(r=>r.st==='due_now').reduce((s,r)=>s+r.amt,0);
+    const pend = prs.filter(r=>r.st==='pending_ship').length;
+    h += `<div class="group" data-proj="${esc(p)}">
+      <div class="group-head" onclick="this.parentElement.classList.toggle('open')">
+        <div class="proj-badge" style="background:linear-gradient(135deg,${projColor(p)},${projColor(p)}aa)">${esc(PROJ_SHORT[p]||p.slice(0,2))}</div>
+        <div class="group-title">
+          <div class="name">${esc(p)}</div>
+          <div class="meta">${grps.length} 个供应商组 · ${subN} 家供应商 · ${n} 笔未结${pend?` · ${pend} 笔待发货`:''}</div>
+        </div>
+        <div class="group-nums">
+          <div class="gn"><div class="n-label">欠款</div><div class="n-val red">${fmt(owe)}</div></div>
+          <div class="gn"><div class="n-label">本月应付</div><div class="n-val">${fmt(due)}</div></div>
+        </div>
+        <svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="group-body">`;
+    for(const gp of grps){
+      const sr = byGrp[gp];
+      const oweS = sumOwe(sr);
+      const nS = sr.filter(r=>r.st!=='settled').length;
+      const qtyS = sr.filter(r=>r.st!=='settled').reduce((a,r)=>a+r.qty,0);
+      const st = worstStatus(sr);
+      // 组内子供应商分布
+      const bySub = {};
+      for(const r of sr)(bySub[r.sup||''] = bySub[r.sup||'']||[]).push(r);
+      const subs = Object.keys(bySub).filter(s=>hasOwe(bySub[s])).sort((a,b)=>sumOwe(bySub[b])-sumOwe(bySub[a]));
+      let inner = '';
+      if(subs.length>1){
+        inner += `<div class="subsum"><table><thead><tr>
+          <th>子供应商</th><th class="num">笔数</th><th class="num">数量</th><th class="num">欠款</th><th>状态</th>
+        </tr></thead><tbody>`;
+        for(const s of subs){
+          const rowsS = bySub[s];
+          const nO = rowsS.filter(r=>r.st!=='settled').length;
+          const qO = rowsS.filter(r=>r.st!=='settled').reduce((a,r)=>a+r.qty,0);
+          inner += `<tr>
+            <td class="s-name">${esc(s||'（未填供应商）')}</td>
+            <td class="num">${nO}</td>
+            <td class="num">${qO.toLocaleString()}</td>
+            <td class="num" style="color:var(--red);font-weight:650">${fmt(sumOwe(rowsS))}</td>
+            <td>${worstStatus(rowsS)}</td></tr>`;
+        }
+        inner += `</tbody></table></div>`;
+      }
+      inner += detailHTML(sr, false);
+      h += `<div class="sup-row">
+        <div class="sup-head" onclick="this.parentElement.classList.toggle('open')">
+          <div class="sup-name">${esc(gp||'（未填供应商）')}${subs.length>1?`<span class="tag">${subs.length} 个子供应商</span>`:''}</div>
+          <div class="sup-stat">
+            ${st}
+            <span class="s">笔数<b>${nS}</b></span>
+            <span class="s">数量<b>${qtyS.toLocaleString()}</b></span>
+            <span class="s owe">欠款<b>${fmt(oweS)}</b></span>
+          </div>
+        </div>
+        <div class="detail">${inner}</div>
+      </div>`;
+    }
+    h += `</div></div>`;
+  }
+  box.innerHTML = h;
+}
+function sumOwe(list){return list.reduce((s,r)=>s+(r.st==='settled'?0:r.amt),0);}
+function worstStatus(list){
+  const has = s => list.some(r=>r.st===s);
+  if(has('overdue')) return `<span class="badge b-over">已逾期</span>`;
+  if(has('due_now')) return `<span class="badge b-due">本月应付</span>`;
+  if(has('pending_ship') && list.every(r=>r.st==='pending_ship'||r.st==='settled')) return `<span class="badge b-ship">待发货</span>`;
+  if(has('future')) return `<span class="badge b-wait">未到期</span>`;
+  return `<span class="badge b-paid">已结清</span>`;
+}
+
+// ---------- 视图2：按供应商（组） ----------
+function renderV2(){
+  const box = document.getElementById('v2');
+  const list = rows();
+  // 按供应商组统计，组内子供应商分开列示
+  const byGrp = {};
+  for(const r of list)(byGrp[r.grp||r.sup] = byGrp[r.grp||r.sup]||[]).push(r);
+  const grps = Object.keys(byGrp).filter(g=>hasOwe(byGrp[g])).sort((a,b)=>sumOwe(byGrp[b])-sumOwe(byGrp[a]));
+  if(!grps.length){box.innerHTML = `<div class="group"><div class="empty">无匹配记录</div></div>`;return;}
+  let h = '<div class="sup-grid">';
+  for(const gp of grps){
+    const sr = byGrp[gp];
+    const owe = sumOwe(sr);
+    const n = sr.filter(r=>r.st!=='settled').length;
+    const bySub = {};
+    for(const r of sr)(bySub[r.sup||''] = bySub[r.sup||'']||[]).push(r);
+    const subs = Object.keys(bySub).filter(s=>hasOwe(bySub[s])).sort((a,b)=>sumOwe(bySub[b])-sumOwe(bySub[a]));
+    const projs = {};
+    for(const r of sr){ if(r.st==='settled')continue; projs[r.proj]=(projs[r.proj]||0)+r.amt; }
+    const ent = Object.entries(projs).filter(([,v])=>v!==0).sort((a,b)=>b[1]-a[1]);
+    const max = ent.length?ent[0][1]:1;
+    const ch = (gp||'?').trim()[0]||'?';
+    h += `<div class="sup-card">
+      <div class="top">
+        <div class="avatar" style="background:linear-gradient(135deg,${COLORS[grps.indexOf(gp)%COLORS.length]},${COLORS[grps.indexOf(gp)%COLORS.length]}aa)">${esc(ch)}</div>
+        <div class="who"><div class="n">${esc(gp||'（未填供应商）')}</div>
+          <div class="p">${subs.length>1?subs.length+' 个子供应商 · ':''}${ent.length} 个项目 · ${n} 笔未结</div></div>
+        <div class="total"><div class="l">欠款合计</div><div class="v">${fmt(owe)}</div></div>
+      </div>
+      ${subs.length>1?`<div class="sub-chips">${subs.map(s=>`<span class="sub-chip ${sumOwe(bySub[s])>0?'owe':''}">${esc(s||'（未填）')}<b>${fmt(sumOwe(bySub[s]))}</b></span>`).join('')}</div>`:''}
+      <div class="bars">`;
+    for(const [p,v] of ent){
+      h += `<div class="bar-row"><span class="bn" title="${esc(p)}">${esc(p)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,v/max*100)}%"></div></div>
+        <span class="bv">${fmt(v)}</span></div>`;
+    }
+    h += `</div>
+      <div class="card-foot" onclick="this.parentElement.classList.toggle('open')">
+        <svg class="chev" width="10" height="10" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        按采购批次汇总（${new Set(sr.map(r=>r.proj+'\u0001'+batchLabel(r))).size} 个批次 · ${sr.length} 条明细）
+      </div>
+      <div class="card-detail">${batchDetailHTML(sr)}</div>
+    </div>`;
+  }
+  h += '</div>';
+  box.innerHTML = h;
+}
+
+// ---------- 弹窗 ----------
+function showAppr(code){
+  const a = apprs[code];
+  document.getElementById('m-title').textContent = '结款审批 · ' + a.name;
+  document.getElementById('m-body').innerHTML = `
+    <div class="appr-info">
+      <dl>
+        <dt>项目</dt><dd>${esc(a.proj)}</dd>
+        <dt>收款单位</dt><dd>${esc(a.payee)}</dd>
+        <dt>付款金额</dt><dd><b>${esc(a.amount)}</b></dd>
+        <dt>审批状态</dt><dd style="color:var(--green);font-weight:600">已通过 ✓</dd>
+        <dt>审批单号</dt><dd class="sku">${esc(code)}</dd>
+      </dl>
+      <div class="reason">${esc(a.reason)}</div>
+      ${a.has_att?`<div class="empty">该审批附有结款截图，请在飞书审批详情中查看（单号 ${esc(code)}）</div>`:`<div class="empty">该审批未附截图附件；如后续在审批评论中补充结款截图，重新生成页面后将在此展示</div>`}
+    </div>`;
+  document.getElementById('modal').classList.add('show');
+}
+function hideModal(){document.getElementById('modal').classList.remove('show');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideModal();});
+
+// ---------- 搜索/切换 ----------
+document.getElementById('q').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();renderV1();renderV2();});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  document.getElementById('v1').style.display = b.dataset.v==='v1'?'':'none';
+  document.getElementById('v2').style.display = b.dataset.v==='v2'?'':'none';
+});
+
+renderV1(); renderV2();
+</script>
+</body>
+</html>
