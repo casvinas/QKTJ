@@ -14,8 +14,16 @@ for r in recs:
     r['settle'] = [s['code'] for s in r.get('settle', [])]
 
 # 状态
+# 口径：只有「审批通过 且 已实际转款」才算已结款（不计欠款）；
+#       审批通过但未见转款（无财务支付日期/付款状态非已支付）→ 仍按应付日期计入欠款，明细标「待转款」。
+PAY_OK = ['已全部支付', '已付款', '已支付', '已付']
+def is_paid(r):
+    if r.get('fpay'): return True
+    pay = r.get('pay') or ''
+    return any(k in pay for k in PAY_OK)
+
 def status(r):
-    if r['settle']: return 'settled'
+    if r['settle'] and is_paid(r): return 'settled'
     if not r['date']: return 'pending_ship'
     y, m = int(r['date'][:4]), int(r['date'][5:7])
     if (y, m) < (CY, CM): return 'overdue'
@@ -54,6 +62,9 @@ due_now = sum(r['amt'] for r in recs if r['st'] == 'due_now')
 ovd = sum(r['amt'] for r in recs if r['st'] == 'overdue')      # 之前逾期欠款
 td = ovd + due_now                                              # 累计到本月为止的待付货款
 settn = sum(1 for r in recs if r['st'] == 'settled')
+# 审批通过但未转款（待转款）：仍计入欠款
+pset = sum(r['amt'] for r in recs if r['settle'] and r['st'] != 'settled')
+psetn = sum(1 for r in recs if r['settle'] and r['st'] != 'settled')
 pend_n = sum(1 for r in recs if r['st'] == 'pending_ship')
 sup_n = len(set(r['sup'] for r in recs if r['sup'] and r['st'] != 'settled'))
 supg_n = len(set(r.get('grp') or r['sup'] for r in recs if r['sup'] and r['st'] != 'settled'))
@@ -61,7 +72,7 @@ supg_n = len(set(r.get('grp') or r['sup'] for r in recs if r['sup'] and r['st'] 
 data = {
     'cur': [CY, CM],
     'kpi': {'owe': tot_owe, 'sett': tot_sett, 'due': due_now, 'ovd': ovd, 'td': td,
-            'settn': settn, 'pend': pend_n,
+            'settn': settn, 'pset': pset, 'psetn': psetn, 'pend': pend_n,
             'sup': sup_n, 'supg': supg_n,
             'n': sum(1 for r in recs if r['st']!='settled')},
     'apprs': apprs,
@@ -73,5 +84,5 @@ TPL = open('data/template.html', encoding='utf-8').read()
 html = TPL.replace('/*__DATA__*/null', json.dumps(data, ensure_ascii=False, separators=(',',':')))
 open('供应商欠款统计.html', 'w', encoding='utf-8').write(html)
 print('生成 供应商欠款统计.html', len(html)//1024, 'KB')
-print('欠款总额 %.2f | 累计待付(逾期+本月) %.2f | 逾期 %.2f | 本月应付 %.2f | 已结款 %.2f | 待发货 %d | 供应商组 %d / 供应商 %d'
-      % (tot_owe, td, ovd, due_now, tot_sett, pend_n, supg_n, sup_n))
+print('欠款总额 %.2f | 累计待付(逾期+本月) %.2f | 逾期 %.2f | 本月应付 %.2f | 已转款 %.2f/%d条 | 待转款(计入欠款) %.2f/%d条 | 待发货 %d | 供应商组 %d / 供应商 %d'
+      % (tot_owe, td, ovd, due_now, tot_sett, settn, pset, psetn, pend_n, supg_n, sup_n))

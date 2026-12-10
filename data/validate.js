@@ -33,6 +33,22 @@ if (!('pay' in (data.records[0] || {})) || !('fpay' in (data.records[0] || {})))
   fail('records 缺少 pay/fpay 字段（已结款转款核对需要）');
 if (!/showSettled/.test(src)) fail('缺少已结款明细入口 showSettled');
 
+// 口径：审批通过但未实际转款的「待转款」必须计入欠款
+if (data.kpi.pset === undefined || data.kpi.psetn === undefined) fail('缺少 kpi.pset/psetn（待转款）');
+const recs = data.records || [];
+const pendRecs = recs.filter(r => (r.settle || []).length && r.st !== 'settled');
+if (pendRecs.length !== data.kpi.psetn ||
+    Math.abs(pendRecs.reduce((s, r) => s + r.amt, 0) - data.kpi.pset) > 0.01)
+  fail('kpi.pset 与明细不一致');
+const oweCalc = recs.filter(r => r.st !== 'settled').reduce((s, r) => s + r.amt, 0);
+if (Math.abs(oweCalc - data.kpi.owe) > 0.01) fail('kpi.owe 与明细不一致（待转款未计入欠款？）');
+// 已结款只能是「有审批标注 且 已实际转款」的记录
+const PAY_OK = ['已全部支付', '已付款', '已支付', '已付'];
+const settledRecs = recs.filter(r => r.st === 'settled');
+if (settledRecs.some(r => !(r.settle || []).length)) fail('存在无审批标注的 settled 记录');
+if (settledRecs.some(r => !r.fpay && !PAY_OK.some(k => (r.pay || '').includes(k))))
+  fail('存在未实际转款却计为已结款的记录');
+
 // DOM 桩运行（渲染视图1/视图2/KPI/chips）
 const store = {};
 function El(id) {
@@ -57,5 +73,5 @@ if (!chips) fail('项目 chips 未渲染');
 const yuan = n => '¥' + Math.round(n).toLocaleString('zh-CN');
 console.log(`VALIDATE OK: ${file} | records=${data.records.length} | 欠款=${yuan(data.kpi.owe)} | ` +
   `累计待付=${yuan(data.kpi.td)}(逾期${yuan(data.kpi.ovd)}+本月${yuan(data.kpi.due)}) | ` +
-  `已结款=${yuan(data.kpi.sett)}/${data.kpi.settn}条 | 待发货=${data.kpi.pend} | ` +
-  `供应商组=${data.kpi.supg}/${data.kpi.sup} 家 | 审批=${Object.keys(data.apprs).length} 笔`);
+  `已转款=${yuan(data.kpi.sett)}/${data.kpi.settn}条 | 待转款(计入欠款)=${yuan(data.kpi.pset)}/${data.kpi.psetn}条 | ` +
+  `待发货=${data.kpi.pend} | 供应商组=${data.kpi.supg}/${data.kpi.sup} 家 | 审批=${Object.keys(data.apprs).length} 笔`);

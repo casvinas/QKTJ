@@ -226,8 +226,14 @@ if rejected:
 for r in records:
     r['settle'] = settled.get(r['rid'], [])
 
+# 口径：审批通过 且 已实际转款 → settled（不计欠款）；审批通过但未转款 → 按日期计入欠款
+PAY_OK = ['已全部支付', '已付款', '已支付', '已付']
+def is_paid(r):
+    if r.get('fpay'): return True
+    return any(k in (r.get('pay') or '') for k in PAY_OK)
+
 def status(r):
-    if r['settle']: return 'settled'
+    if r['settle'] and is_paid(r): return 'settled'
     if not r['date']: return 'pending_ship'
     y, m = int(r['date'][:4]), int(r['date'][5:7])
     if (y, m) < (CUR_Y, CUR_M): return 'overdue'

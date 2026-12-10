@@ -147,6 +147,13 @@
   .modal.wide .pname{max-width:150px}
   .pay-ok{color:var(--green);font-weight:650;white-space:nowrap}
   .pay-no{color:var(--orange);font-weight:650;white-space:nowrap}
+  .pend-tag{font-size:11px;font-weight:650;color:#c77700;background:#fff3e0;padding:3px 8px;border-radius:100px;white-space:nowrap}
+  tr.subtot td .pend{color:#c77700;font-variant-numeric:tabular-nums;font-weight:600}
+  .settle-sec{font-size:13px;font-weight:650;padding:9px 13px;border-radius:9px;margin:14px 0 8px}
+  .settle-sec b{font-weight:700}
+  .settle-sec.a{background:#e9f9ed;color:#1e8e3e}
+  .settle-sec.b{background:#fff3e0;color:#c77700}
+  .settle-sec:first-of-type{margin-top:0}
   .settle-sum{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:#f7f7f9;border-radius:10px;padding:11px 14px;font-size:12.5px;color:var(--ink-2);margin-bottom:12px}
   .settle-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
   .settle-sum .g{color:var(--green);font-weight:650}
@@ -221,14 +228,14 @@ let filterProj = 'ALL', query = '';
 
 // ---------- KPI ----------
 document.getElementById('kpis').innerHTML = `
-  <div class="kpi accent-red"><div class="label">欠款总额（未结）</div><div class="value">${fmt(kpi.owe)}</div><div class="foot">含未到期与待发货 · 已扣除已结款 ${fmt(kpi.sett)}</div></div>
+  <div class="kpi accent-red"><div class="label">欠款总额（未结）</div><div class="value">${fmt(kpi.owe)}</div><div class="foot">含未到期、待发货与待转款 · 已扣除实际已转款 ${fmt(kpi.sett)}</div></div>
   <div class="kpi"><div class="label">欠款笔数 / 供应商</div><div class="value">${kpi.n} <small>笔</small></div><div class="foot">${kpi.supg} 个供应商组 · ${kpi.sup} 家 · 13 个项目</div></div>
   <div class="kpi accent-orange"><div class="label">本月应付（${cur[0]}年${cur[1]}月）</div><div class="value">${fmt(kpi.due)}</div><div class="foot">按应付日期所在月份结款</div></div>
   <div class="kpi accent-red"><div class="label">累计待付货款（逾期+本月）</div><div class="value">${fmt(kpi.td)}</div><div class="foot">逾期 ${fmt(kpi.ovd)} + 本月应付 ${fmt(kpi.due)}<br>不含未到期与待发货</div></div>
   <div class="kpi accent-green"><div class="label">待发货（无应付日期）</div><div class="value">${kpi.pend} <small>笔</small></div><div class="foot">发货后结款</div></div>
-  <div class="kpi click accent-green" onclick="showSettled()" title="点击查看已结款明细"><div class="label">已结款（审批标注）</div><div class="value">${fmt(kpi.sett)}</div><div class="foot"><span class="hint">点击查看 ${kpi.settn} 条明细</span> · 核对是否已转款</div></div>`;
+  <div class="kpi click accent-green" onclick="showSettled()" title="点击查看已结款明细（已转款 / 待转款）"><div class="label">已结款（实际已转款）</div><div class="value">${fmt(kpi.sett)}</div><div class="foot"><span class="hint">点击查看 ${kpi.settn+kpi.psetn} 条审批明细</span> · 另有待转款 ${fmt(kpi.pset)} 已计入欠款</div></div>`;
 document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(/\//g,'-');
-document.getElementById('foot').textContent = `数据来源：飞书 Base【各项目下单表】的「应付」表格（${cur[0]}-${String(cur[1]).padStart(2,'0')} 拉取 · 仅应付视图，不含其它分表）· 已结款标注来自飞书结款审批（柏灵/俏贝丽项目付款申请·货物采购付款·已通过，按「结款-供应商 + 批次号 + 品类」匹配）· 供应商按组归并统计（嘉影-内裤 / 嘉影-T恤 等计入嘉影组，组内子供应商分开列示）`;
+document.getElementById('foot').textContent = `数据来源：飞书 Base【各项目下单表】的「应付」表格（${cur[0]}-${String(cur[1]).padStart(2,'0')} 拉取 · 仅应付视图，不含其它分表）· 已结款标注来自飞书结款审批（柏灵/俏贝丽项目付款申请·货物采购付款·已通过，按「结款-供应商 + 批次号 + 品类」匹配）；口径：审批通过且已有财务支付日期才排除出欠款，审批通过但未实际转款的（待转款）仍计入欠款 · 供应商按组归并统计（嘉影-内裤 / 嘉影-T恤 等计入嘉影组，组内子供应商分开列示）`;
 
 // ---------- chips ----------
 const chipBox = document.getElementById('chips');
@@ -286,10 +293,11 @@ function detailHTML(list, showProj){
     const qty = full.filter(r=>r.st!=='settled').reduce((a,r)=>a+r.qty,0);
     const owe = sumOwe(full);
     const sett = full.filter(r=>r.st==='settled').reduce((a,r)=>a+r.amt,0);
+    const pset = full.filter(r=>r.settle && r.settle.length && r.st!=='settled').reduce((a,r)=>a+r.amt,0);
     const nShown = full.filter(r=>shownSet.has(r)).length;
     if(sups.length>1){
       h += `<tr class="subtot"><td colspan="${NCOL}">
-        <b>${esc(s||'（未填供应商）')}</b> · ${n} 笔未结 · 数量 ${qty.toLocaleString()} · 欠款 <span class="red">${fmt(owe)}</span>${sett?` · <span class="mut">已结款 ${fmt(sett)}</span>`:''}${nShown<full.length?` · <span class="mut">显示 ${nShown}/${full.length} 条</span>`:''}
+        <b>${esc(s||'（未填供应商）')}</b> · ${n} 笔未结 · 数量 ${qty.toLocaleString()} · 欠款 <span class="red">${fmt(owe)}</span>${sett?` · <span class="mut">已转款 ${fmt(sett)}</span>`:''}${pset?` · <span class="pend">待转款 ${fmt(pset)}</span>`:''}${nShown<full.length?` · <span class="mut">显示 ${nShown}/${full.length} 条</span>`:''}
       </td></tr>`;
     }
     for(const r of full){
@@ -303,6 +311,13 @@ function detailHTML(list, showProj){
         }).join('<br>');
         const hasImg = r.settle.some(c=>apprs[c].has_att);
         cell = `<div class="settle-cell">${hasImg?`<span class="att-none">📎有截图</span>`:''}${links}</div>`;
+      } else if(r.settle && r.settle.length){
+        // 审批通过但未实际转款 → 已计入欠款，标「待转款」
+        const links = r.settle.map(code=>{
+          const a = apprs[code];
+          return `<a class="appr-link" onclick="showAppr('${code}')">✓ ${esc(a.payee)} · ${esc(a.amount)}</a>`;
+        }).join('<br>');
+        cell = `<div class="settle-cell"><span class="pend-tag">⏳ 待转款</span>${links}</div>`;
       }
       h += `<tr class="${paid?'paid':''}">
         ${showProj?`<td class="date"><span class="pdot" style="background:${projColor(r.proj)}"></span>${esc(r.proj)}</td>`:''}
@@ -354,18 +369,20 @@ function batchDetailHTML(list){
   for(const it of shown){
     const fully = it.owe===0 && it.sett>0;
     let cell = '—';
-    if(it.sett>0){
-      const codes = [...new Set(it.rs.filter(r=>r.st==='settled').flatMap(r=>r.settle))];
+    const settleRecs = it.rs.filter(r=>r.settle && r.settle.length);
+    if(settleRecs.length){
+      const codes = [...new Set(settleRecs.flatMap(r=>r.settle))];
       cell = codes.map(code=>{
         const a = apprs[code];
-        return `<a class="appr-link" onclick="showAppr('${code}')">✓ ${esc(a.payee)} · ${esc(a.amount)}</a>`;
+        const pend = settleRecs.some(r=>r.settle.includes(code) && r.st!=='settled');
+        return `<a class="appr-link" onclick="showAppr('${code}')">${pend?'⏳ 待转款':'✓ 已转款'} ${esc(a.payee)} · ${esc(a.amount)}</a>`;
       }).join('<br>');
     }
     h += `<tr class="${fully?'paid':''}">
       <td class="date"><span class="pdot" style="background:${projColor(it.proj)}"></span>${esc(it.proj)}</td>
       <td class="sku">${esc(it.label)}<span style="color:var(--ink-3);margin-left:6px">${it.skus} 个SKU</span></td>
       <td class="num">${it.n>0?it.qty.toLocaleString():'—'}</td>
-      <td class="num" style="${it.owe>0?'color:var(--red);font-weight:650':''}">${fmt2(it.owe)}${it.sett>0?`<br><span style="color:var(--ink-3);font-weight:400;font-size:11px">已结 ${fmt2(it.sett)}</span>`:''}</td>
+      <td class="num" style="${it.owe>0?'color:var(--red);font-weight:650':''}">${fmt2(it.owe)}${it.sett>0?`<br><span style="color:var(--ink-3);font-weight:400;font-size:11px">已转款 ${fmt2(it.sett)}</span>`:''}</td>
       <td class="date ${it.date?'':'none'}">${it.date?it.date.replace(/-/g,'/'):'未发货'}</td>
       <td>${worstStatus(it.rs)}</td>
       <td>${cell}</td></tr>`;
@@ -523,16 +540,19 @@ function payState(r){
 }
 function showSettled(){
   settledOpen = true;
-  const list = records.filter(r=>r.st==='settled').slice().sort((a,b)=>{
+  const sortf = (a,b)=>{
     const pa = proj_order.indexOf(a.proj), pb = proj_order.indexOf(b.proj);
     if(pa!==pb) return pa-pb;
     return (a.date||'9999').localeCompare(b.date||'9999');
-  });
-  const total = list.reduce((s,r)=>s+r.amt,0);
-  const nOk = list.filter(r=>payState(r).ok).length;
-  const rows = list.map(r=>{
+  };
+  const all = records.filter(r=>r.settle && r.settle.length);
+  const A = all.filter(r=>r.st==='settled').sort(sortf);   // 已实际转款 → 不计欠款
+  const B = all.filter(r=>r.st!=='settled').sort(sortf);   // 审批通过·待转款 → 已计入欠款
+  const sumA = A.reduce((s,r)=>s+r.amt,0), sumB = B.reduce((s,r)=>s+r.amt,0);
+  const rowHTML = (r, sec)=>{
     const ps = payState(r);
     const codes = [...new Set(r.settle||[])];
+    const txt = sec==='B' ? '⏳ 待转款 · 已计入欠款' : ps.txt;
     return `<tr>
       <td class="date"><span class="pdot" style="background:${projColor(r.proj)}"></span>${esc(r.proj)}</td>
       <td>${esc(r.sup)}</td>
@@ -542,23 +562,29 @@ function showSettled(){
       <td class="num">${fmt2(r.amt)}</td>
       <td class="date ${r.date?'':'none'}">${r.date?r.date.replace(/-/g,'/'):'未发货'}</td>
       <td>${esc(r.pay||'—')}</td>
-      <td class="${ps.ok?'pay-ok':'pay-no'}">${ps.txt}</td>
+      <td class="${sec==='B'?'pay-no':'pay-ok'}">${txt}</td>
       <td>${codes.map(c=>`<a class="appr-link" onclick="showAppr('${c}')">✓ ${esc((apprs[c]||{}).payee||'')} · ${esc((apprs[c]||{}).amount||'')}</a>`).join('<br>')}</td>
     </tr>`;
-  }).join('');
-  document.getElementById('m-title').textContent = '已结款明细（审批标注）· 核对是否已转款';
-  document.getElementById('m-body').innerHTML = `
-    <div class="settle-sum">
-      <span>共 <b>${list.length}</b> 条</span>
-      <span>合计 <b>${fmt2(total)}</b></span>
-      <span class="g">已转款 ${nOk} 条</span>
-      <span class="o">未见转款 ${list.length - nOk} 条</span>
-    </div>
-    <div class="tablewrap"><table><thead><tr>
+  };
+  const th = `<thead><tr>
       <th>项目</th><th>供应商</th><th>SKU</th><th>产品名称</th><th class="num">数量</th><th class="num">金额</th>
       <th>应付日期</th><th>付款状态</th><th>转款确认</th><th>关联审批</th>
-    </tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="settle-note">「转款确认」依据各项目下单表的<b>付款状态</b>与<b>财务支付日期</b>字段：有财务支付日期即已实际转款；<b>审批通过 ≠ 已转款</b>，仅显示「已提交」的请以财务实际打款为准。点「关联审批」可查看审批事由与单号。</div>`;
+    </tr></thead>`;
+  const secA = A.length ? `
+    <div class="settle-sec a">✓ 已实际转款 — ${A.length} 条 · ${fmt2(sumA)} · <b>不计入欠款</b></div>
+    <div class="tablewrap"><table>${th}<tbody>${A.map(r=>rowHTML(r,'A')).join('')}</tbody></table></div>` : '';
+  const secB = B.length ? `
+    <div class="settle-sec b">⏳ 审批通过 · 待转款 — ${B.length} 条 · ${fmt2(sumB)} · <b>已计入欠款总额</b>（实际未付）</div>
+    <div class="tablewrap"><table>${th}<tbody>${B.map(r=>rowHTML(r,'B')).join('')}</tbody></table></div>` : '';
+  document.getElementById('m-title').textContent = '已结款明细（审批标注）· 已转款 / 待转款';
+  document.getElementById('m-body').innerHTML = `
+    <div class="settle-sum">
+      <span>审批标注共 <b>${all.length}</b> 条 · <b>${fmt2(sumA+sumB)}</b></span>
+      <span class="g">已转款 ${A.length} 条 ${fmt2(sumA)}</span>
+      <span class="o">待转款 ${B.length} 条 ${fmt2(sumB)}（已计入欠款）</span>
+    </div>
+    ${secA}${secB}
+    <div class="settle-note">「转款确认」依据各项目下单表的<b>付款状态</b>与<b>财务支付日期</b>字段：有财务支付日期即已实际转款；<b>审批通过 ≠ 已转款</b>——待转款部分<b>仍计入欠款总额与累计待付</b>，待财务实际打款后会在下次更新中自动转为已转款。点「关联审批」可查看审批事由与单号。</div>`;
   const m = document.getElementById('modal');
   m.classList.add('show','wide');
 }
