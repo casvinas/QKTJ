@@ -23,6 +23,15 @@ if (!data.records || data.records.length < 1000) fail('records 数量异常: ' +
 if (data.records.some(r => r.grp === undefined)) fail('存在缺失 grp 的记录');
 if (!data.kpi || !(data.kpi.owe > 0)) fail('kpi.owe 异常');
 if (!data.kpi.supg || !data.kpi.sup) fail('kpi 供应商统计异常');
+// 新增：累计待付（逾期+本月）与已结款明细入口
+if (!(data.kpi.ovd >= 0)) fail('kpi.ovd 异常');
+if (!(data.kpi.td > 0)) fail('kpi.td 异常');
+if (data.kpi.td > data.kpi.owe + 1e-6) fail('kpi.td 大于欠款总额');
+if (!(data.kpi.settn > 0) || data.kpi.settn !== (data.records || []).filter(r => r.st === 'settled').length)
+  fail('kpi.settn 与已结款记录数不一致');
+if (!('pay' in (data.records[0] || {})) || !('fpay' in (data.records[0] || {})))
+  fail('records 缺少 pay/fpay 字段（已结款转款核对需要）');
+if (!/showSettled/.test(src)) fail('缺少已结款明细入口 showSettled');
 
 // DOM 桩运行（渲染视图1/视图2/KPI/chips）
 const store = {};
@@ -47,5 +56,6 @@ if (!chips) fail('项目 chips 未渲染');
 
 const yuan = n => '¥' + Math.round(n).toLocaleString('zh-CN');
 console.log(`VALIDATE OK: ${file} | records=${data.records.length} | 欠款=${yuan(data.kpi.owe)} | ` +
-  `已结款=${yuan(data.kpi.sett)} | 本月应付=${yuan(data.kpi.due)} | 待发货=${data.kpi.pend} | ` +
+  `累计待付=${yuan(data.kpi.td)}(逾期${yuan(data.kpi.ovd)}+本月${yuan(data.kpi.due)}) | ` +
+  `已结款=${yuan(data.kpi.sett)}/${data.kpi.settn}条 | 待发货=${data.kpi.pend} | ` +
   `供应商组=${data.kpi.supg}/${data.kpi.sup} 家 | 审批=${Object.keys(data.apprs).length} 笔`);

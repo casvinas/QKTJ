@@ -51,17 +51,21 @@ ps_agg   = agg(recs, lambda r: (r['proj'], r['sup']))
 tot_owe = sum(r['amt'] for r in recs if r['st'] != 'settled')
 tot_sett = sum(r['amt'] for r in recs if r['st'] == 'settled')
 due_now = sum(r['amt'] for r in recs if r['st'] == 'due_now')
+ovd = sum(r['amt'] for r in recs if r['st'] == 'overdue')      # 之前逾期欠款
+td = ovd + due_now                                              # 累计到本月为止的待付货款
+settn = sum(1 for r in recs if r['st'] == 'settled')
 pend_n = sum(1 for r in recs if r['st'] == 'pending_ship')
 sup_n = len(set(r['sup'] for r in recs if r['sup'] and r['st'] != 'settled'))
 supg_n = len(set(r.get('grp') or r['sup'] for r in recs if r['sup'] and r['st'] != 'settled'))
 
 data = {
     'cur': [CY, CM],
-    'kpi': {'owe': tot_owe, 'sett': tot_sett, 'due': due_now, 'pend': pend_n,
+    'kpi': {'owe': tot_owe, 'sett': tot_sett, 'due': due_now, 'ovd': ovd, 'td': td,
+            'settn': settn, 'pend': pend_n,
             'sup': sup_n, 'supg': supg_n,
             'n': sum(1 for r in recs if r['st']!='settled')},
     'apprs': apprs,
-    'records': [{k: r[k] for k in ('proj','sup','grp','sku','name','qty','amt','date','odate','st','od','batch','settle')} for r in recs],
+    'records': [{k: r.get(k, '') for k in ('proj','sup','grp','sku','name','qty','amt','date','odate','st','od','batch','settle','pay','fpay')} for r in recs],
     'proj_order': PROJ_ORDER,
 }
 
@@ -69,4 +73,5 @@ TPL = open('data/template.html', encoding='utf-8').read()
 html = TPL.replace('/*__DATA__*/null', json.dumps(data, ensure_ascii=False, separators=(',',':')))
 open('供应商欠款统计.html', 'w', encoding='utf-8').write(html)
 print('生成 供应商欠款统计.html', len(html)//1024, 'KB')
-print('欠款总额 %.2f | 已结款 %.2f | 本月应付 %.2f | 待发货 %d | 供应商组 %d / 供应商 %d' % (tot_owe, tot_sett, due_now, pend_n, supg_n, sup_n))
+print('欠款总额 %.2f | 累计待付(逾期+本月) %.2f | 逾期 %.2f | 本月应付 %.2f | 已结款 %.2f | 待发货 %d | 供应商组 %d / 供应商 %d'
+      % (tot_owe, td, ovd, due_now, tot_sett, pend_n, supg_n, sup_n))

@@ -22,6 +22,8 @@ for p in projects:
             pay = r.get('支付状态') or r.get('付款状态')
             if isinstance(pay, list): pay = ','.join(x for x in pay if x)
             fpay = r.get('财务支付时间') or r.get('财务支付日期')
+            if fpay: fpay = str(fpay)[:10]   # 转款确认用：财务支付日期（空=未见转款）
+            else: fpay = ''
             amt = r.get('总价')
             if amt is None: amt = r.get('总金额') or 0
             d = r.get('应付日期')
@@ -40,7 +42,7 @@ for p in projects:
                 'qty': r.get('数量') or 0, 'amt': float(amt or 0),
                 'date': d, 'odate': od or '', 'batch': (batch or '').strip(),
                 'xbatch': (extra or '').strip(),
-                'pay': pay or '', 'fpay': bool(fpay),
+                'pay': pay or '', 'fpay': fpay or '',
             })
 
 print('总记录（仅应付视图）:', len(records))
